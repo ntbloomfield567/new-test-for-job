@@ -18,21 +18,27 @@ export async function POST(request: NextRequest, context: { params: Promise<{ se
     try {
       await client.query("BEGIN");
       const exam = await client.query(
-        `SELECT status FROM exam_sessions WHERE id=$1 FOR UPDATE`,
+        `SELECT status,expires_at FROM exam_sessions WHERE id=$1 FOR UPDATE`,
         [sessionId],
       );
       if (!exam.rows.length) throw new Error("NOT_FOUND");
-      if (exam.rows[0].status === "submitted") {
+      if (exam.rows[0].status === "submitted" || exam.rows[0].status === "expired") {
         await client.query("COMMIT");
-        return NextResponse.json({ submitted: true });
+        return NextResponse.json({
+          submitted: true,
+          expired: exam.rows[0].status === "expired",
+        });
       }
-      if (exam.rows[0].status !== "in_progress") {
+      if (exam.rows[0].status !== "in_progress" || !exam.rows[0].expires_at) {
         await client.query("ROLLBACK");
         return NextResponse.json({ error: "Assessment is not active" }, { status: 409 });
       }
-      await finalizeExam(sessionId, client);
+      const finalized = await finalizeExam(sessionId, client);
       await client.query("COMMIT");
-      return NextResponse.json({ submitted: true });
+      return NextResponse.json({
+        submitted: true,
+        expired: finalized.status === "expired",
+      });
     } catch (error) {
       await client.query("ROLLBACK");
       throw error;

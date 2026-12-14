@@ -138,7 +138,7 @@ function AssessmentContent() {
       </main>
     );
   }
-  if (exam.status === "submitted") router.push("/submission-success");
+  if (exam.status === "submitted" || exam.status === "expired") router.push("/submission-success");
 
   const question = exam.questions[current];
   const minutes = Math.floor(remaining / 60);

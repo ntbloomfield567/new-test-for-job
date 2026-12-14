@@ -26,35 +26,51 @@ export async function POST(request: NextRequest, context: { params: Promise<{ se
   try {
     await client.query("BEGIN");
     const exam = await client.query(
-      `SELECT status,expires_at FROM exam_sessions WHERE id=$1 FOR UPDATE`,
+      `SELECT status,expires_at,
+              expires_at <= clock_timestamp() AS deadline_passed
+       FROM exam_sessions WHERE id=$1 FOR UPDATE`,
       [sessionId],
     );
     if (!exam.rows.length) throw new Error("NOT_FOUND");
-    if (exam.rows[0].expires_at && new Date(exam.rows[0].expires_at).getTime() <= Date.now()) {
-      await finalizeExam(sessionId, client);
-      await client.query("COMMIT");
-      return NextResponse.json({ error: "Assessment has expired" }, { status: 409 });
-    }
-    if (exam.rows[0].status === "submitted") {
+    if (exam.rows[0].status === "submitted" || exam.rows[0].status === "expired") {
       await client.query("ROLLBACK");
       return NextResponse.json({ error: "Assessment already submitted" }, { status: 409 });
     }
-    if (exam.rows[0].status !== "in_progress") {
+    if (exam.rows[0].status !== "in_progress" || !exam.rows[0].expires_at) {
       await client.query("ROLLBACK");
       return NextResponse.json({ error: "Assessment is not active" }, { status: 409 });
+    }
+    if (exam.rows[0].deadline_passed) {
+      await finalizeExam(sessionId, client);
+      await client.query("COMMIT");
+      return NextResponse.json({ error: "Assessment has expired" }, { status: 409 });
     }
     const belongs = await client.query(
       `SELECT 1 FROM exam_session_questions WHERE exam_session_id=$1 AND question_id=$2`,
       [sessionId, parsed.data.questionId],
     );
     if (!belongs.rows.length) throw new Error("INVALID_QUESTION");
-    await client.query(
+    const saved = await client.query(
       `INSERT INTO candidate_answers (exam_session_id,question_id,selected_option_index,updated_at)
-       VALUES ($1,$2,$3,NOW())
+       SELECT $1,$2,$3,clock_timestamp()
+       WHERE EXISTS (
+         SELECT 1 FROM exam_sessions
+         WHERE id=$1 AND status='in_progress' AND expires_at > clock_timestamp()
+       )
        ON CONFLICT (exam_session_id,question_id) DO UPDATE
-       SET selected_option_index=EXCLUDED.selected_option_index,updated_at=NOW()`,
+       SET selected_option_index=EXCLUDED.selected_option_index,updated_at=clock_timestamp()
+       WHERE EXISTS (
+         SELECT 1 FROM exam_sessions
+         WHERE id=$1 AND status='in_progress' AND expires_at > clock_timestamp()
+       )
+       RETURNING id`,
       [sessionId, parsed.data.questionId, parsed.data.optionIndex],
     );
+    if (!saved.rows.length) {
+      await finalizeExam(sessionId, client);
+      await client.query("COMMIT");
+      return NextResponse.json({ error: "Assessment has expired" }, { status: 409 });
+    }
     await client.query("COMMIT");
     return NextResponse.json({ saved: true });
   } catch (error) {

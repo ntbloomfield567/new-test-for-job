@@ -64,8 +64,8 @@ The shared limiter uses Vercel's `x-forwarded-for` address, stores only an HMAC 
 
 For a new production database, initialize the schema only after checking the target connection. Seed the 30 questions once and verify the active count; do not rerun seeding blindly because it updates the supplied question set and deactivates questions outside that set. Preserve the existing development database and its candidate/result data.
 
-Create or reset the production administrator using a unique password of at least 12 characters. For a production database pulled to a local, ignored `.env.production.local` file, run `npm run db:reset-admin -- --env-file=.env.production.local`; the prompt is hidden and the script verifies the stored bcrypt hash. Never use the development-only short-password option in production. The cron in `vercel.json` calls `/api/cron/finalize` every five minutes; `CRON_SECRET` must be configured in Vercel for authenticated cron requests.
+Create or reset the production administrator using a unique password of at least 12 characters. For a production database pulled to a local, ignored `.env.production.local` file, run `npm run db:reset-admin -- --env-file=.env.production.local`; the prompt is hidden and the script verifies the stored bcrypt hash. Never use the development-only short-password option in production.
 
-The five-minute cron schedule requires a Vercel Pro or Enterprise plan; Hobby supports only daily cron jobs. Confirm the plan before deploying, because changing the schedule to daily would delay server-side finalization of unattended expired exams.
+The Hobby-compatible cron in `vercel.json` calls `/api/cron/finalize` daily at 00:00 UTC as a cleanup and fallback. Configure `CRON_SECRET` in Vercel. Exam deadlines do not depend on this schedule: the server checks each stored `expires_at` when a candidate loads, saves, or submits an exam, and the admin dashboard also finalizes overdue sessions.
 
 Do not commit `.env.local` or secret values.

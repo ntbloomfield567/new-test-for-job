@@ -1,14 +1,21 @@
 import { PoolClient } from "pg";
-import { withTransaction } from "./db";
+import { getPool, withTransaction } from "./db";
 
 export async function finalizeExam(examSessionId: string, client?: PoolClient) {
   const work = async (tx: PoolClient) => {
     const session = await tx.query(
-      `SELECT status, submitted_at, expires_at FROM exam_sessions WHERE id=$1 FOR UPDATE`,
+      `SELECT status, submitted_at, expires_at,
+              expires_at <= clock_timestamp() AS deadline_passed
+       FROM exam_sessions WHERE id=$1 FOR UPDATE`,
       [examSessionId],
     );
     if (!session.rows.length) throw new Error("Exam session not found");
-    if (session.rows[0].status === "submitted") return session.rows[0];
+    if (session.rows[0].status === "submitted" || session.rows[0].status === "expired") {
+      return session.rows[0];
+    }
+    if (session.rows[0].status !== "in_progress" || !session.rows[0].expires_at) {
+      throw new Error("Exam session is not active.");
+    }
 
     const setting = await tx.query(
       `SELECT key,value FROM application_settings WHERE key IN ('passing_percentage')`,
@@ -34,32 +41,37 @@ export async function finalizeExam(examSessionId: string, client?: PoolClient) {
     }
     const wrong = total - correct - unanswered;
     const percentage = total ? (correct / total) * 100 : 0;
-    const submittedAt = new Date();
+    const finalStatus = session.rows[0].deadline_passed ? "expired" : "submitted";
 
-    await tx.query(
+    const finalized = await tx.query(
       `UPDATE exam_sessions
-       SET status='submitted', submitted_at=$2
-       WHERE id=$1`,
-      [examSessionId, submittedAt],
+       SET status=$2, submitted_at=clock_timestamp()
+       WHERE id=$1
+       RETURNING status,submitted_at`,
+      [examSessionId, finalStatus],
     );
     await tx.query(
       `INSERT INTO results
        (exam_session_id,total_questions,correct_answers,wrong_answers,unanswered,total_score,percentage,result_status)
        VALUES ($1,$2,$3,$4,$5,$6,$7,$8)
-       ON CONFLICT (exam_session_id) DO UPDATE SET
-         total_questions=EXCLUDED.total_questions,
-         correct_answers=EXCLUDED.correct_answers,
-         wrong_answers=EXCLUDED.wrong_answers,
-         unanswered=EXCLUDED.unanswered,
-         total_score=EXCLUDED.total_score,
-         percentage=EXCLUDED.percentage,
-         result_status=EXCLUDED.result_status,
-         created_at=NOW()`,
+       ON CONFLICT (exam_session_id) DO NOTHING`,
       [examSessionId, total, correct, wrong, unanswered, correct, percentage.toFixed(2), percentage >= passing ? "pass" : "fail"],
     );
-    return { submitted_at: submittedAt };
+    return finalized.rows[0];
   };
 
   if (client) return work(client);
   return withTransaction(work);
+}
+
+export async function finalizeExpiredExams(limit = 1000): Promise<number> {
+  const expired = await getPool().query(
+    `SELECT id FROM exam_sessions
+     WHERE status='in_progress' AND expires_at <= clock_timestamp()
+     ORDER BY expires_at
+     LIMIT $1`,
+    [limit],
+  );
+  for (const row of expired.rows) await finalizeExam(row.id);
+  return expired.rows.length;
 }
