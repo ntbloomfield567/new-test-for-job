@@ -1,36 +1,71 @@
-This is a [Next.js](https://nextjs.org) project bootstrapped with [`create-next-app`](https://nextjs.org/docs/app/api-reference/cli/create-next-app).
+# Electrical Technical Assessment Platform
 
-## Getting Started
+A full-stack Next.js application for secure electrical technician assessments using Neon PostgreSQL.
 
-First, run the development server:
+## Setup
 
-```bash
+1. Copy `.env.example` to `.env.local`.
+2. Set `DATABASE_URL`, `JWT_SECRET`, `COOKIE_SECRET`, `CRON_SECRET`, and `ADMIN_SETUP_SECRET` to strong values.
+3. Install dependencies:
+   ```powershell
+   npm install
+   ```
+4. Initialize the database and seed the 30 questions:
+   ```powershell
+   npm run db:init
+   npm run db:seed
+   ```
+5. Create the first administrator:
+   ```powershell
+   npm run db:create-admin
+   ```
+   This script prompts locally for credentials, or accepts `ADMIN_USERNAME` and `ADMIN_PASSWORD`.
+6. To reset an existing active administrator's password, run:
+   ```powershell
+   npm run db:reset-admin
+   ```
+   Enter the administrator username and a new password at the hidden local prompts. Passwords must be at least 12 characters; the existing account is updated, not duplicated.
+   For an explicitly confirmed development-only database, use this PowerShell command to allow passwords down to 10 characters:
+   ```powershell
+   $env:NODE_ENV = 'development'
+   npm run db:reset-admin -- --allow-local-short-password
+   ```
+   Do not use this option for production or a database shared with a public deployment.
+
+## Development
+
+```powershell
 npm run dev
-# or
-yarn dev
-# or
-pnpm dev
-# or
-bun dev
 ```
 
-Open [http://localhost:3000](http://localhost:3000) with your browser to see the result.
+Open `http://localhost:3000`.
 
-You can start editing the page by modifying `app/page.tsx`. The page auto-updates as you edit the file.
+## Deployment
 
-This project uses [`next/font`](https://nextjs.org/docs/app/building-your-application/optimizing/fonts) to automatically optimize and load [Geist](https://vercel.com/font), a new font family for Vercel.
+Use a separate Neon project for production; do not point the public site at the existing development database. Create a fresh production database, use its pooled connection hostname (the host includes `-pooler`), and configure TLS with `sslmode=verify-full`. The application enforces certificate verification for Neon connections.
 
-## Learn More
+Configure these server-side environment variables in Vercel:
 
-To learn more about Next.js, take a look at the following resources:
+- `DATABASE_URL`
+- `JWT_SECRET`
+- `COOKIE_SECRET`
+- `CRON_SECRET`
+- `ADMIN_SETUP_SECRET`
 
-- [Next.js Documentation](https://nextjs.org/docs) - learn about Next.js features and API.
-- [Learn Next.js](https://nextjs.org/learn) - an interactive Next.js tutorial.
+Generate unique production secrets; do not copy values from `.env.local`. Never add a `NEXT_PUBLIC_` prefix to server secrets. `.env.example` contains placeholders only.
 
-You can check out [the Next.js GitHub repository](https://github.com/vercel/next.js) - your feedback and contributions are welcome!
+Before deploying code that uses shared rate limits, apply the additive rate-limit migration to the target database after explicit approval:
 
-## Deploy on Vercel
+```powershell
+npm run db:migrate-rate-limits
+```
 
-The easiest way to deploy your Next.js app is to use the [Vercel Platform](https://vercel.com/new?utm_medium=default-template&filter=next.js&utm_source=create-next-app&utm_campaign=create-next-app-readme) from the creators of Next.js.
+The shared limiter uses Vercel's `x-forwarded-for` address, stores only an HMAC of the client identifier, and allows up to 10 admin sign-in requests or 20 candidate registrations per IP per 15 minutes. Vercel Firewall rate limits are also recommended as an edge-level defense.
 
-Check out our [Next.js deployment documentation](https://nextjs.org/docs/app/building-your-application/deploying) for more details.
+For a new production database, initialize the schema only after checking the target connection. Seed the 30 questions once and verify the active count; do not rerun seeding blindly because it updates the supplied question set and deactivates questions outside that set. Preserve the existing development database and its candidate/result data.
+
+Create or reset the production administrator using a unique password of at least 12 characters. For a production database pulled to a local, ignored `.env.production.local` file, run `npm run db:reset-admin -- --env-file=.env.production.local`; the prompt is hidden and the script verifies the stored bcrypt hash. Never use the development-only short-password option in production. The cron in `vercel.json` calls `/api/cron/finalize` every five minutes; `CRON_SECRET` must be configured in Vercel for authenticated cron requests.
+
+The five-minute cron schedule requires a Vercel Pro or Enterprise plan; Hobby supports only daily cron jobs. Confirm the plan before deploying, because changing the schedule to daily would delay server-side finalization of unattended expired exams.
+
+Do not commit `.env.local` or secret values.
