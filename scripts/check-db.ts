@@ -1,10 +1,19 @@
 import { loadStandaloneEnv, missingApplicationEnv, safeErrorMessage } from "./load-env";
 
 async function main() {
-  loadStandaloneEnv();
+  const envFileArgument = process.argv.find((argument) =>
+    argument.startsWith("--env-file="),
+  );
+  const envFilePath = envFileArgument?.slice("--env-file=".length);
+  if (envFileArgument && !envFilePath) {
+    throw new Error("Provide a path with --env-file=.");
+  }
+  loadStandaloneEnv(["DATABASE_URL"], envFilePath || ".env.local", Boolean(envFilePath));
   const missing = missingApplicationEnv();
   if (missing.length > 0) {
-    throw new Error(`Missing required application environment variables: ${missing.join(", ")}`);
+    console.warn(
+      `Application environment variables missing (presence only): ${missing.join(", ")}`,
+    );
   }
   const { getPool } = await import("../lib/db");
   const pool = getPool();

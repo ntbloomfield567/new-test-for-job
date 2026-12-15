@@ -31,8 +31,18 @@ export async function POST(request: NextRequest) {
       );
     }
   } catch (error) {
+    const message = error instanceof Error ? error.message : "";
+    const knownSafeMessages = [
+      "Invalid rate-limit policy.",
+      "Trusted client IP is unavailable.",
+      "JWT_SECRET is not configured.",
+    ];
     console.error("Candidate registration rate limit unavailable.", {
       errorName: error instanceof Error ? error.name : "UnknownError",
+      ...(knownSafeMessages.includes(message) ? { message } : {}),
+      ...(typeof error === "object" && error !== null && "code" in error
+        ? { code: String(error.code) }
+        : {}),
     });
     return NextResponse.json(
       { error: "Registration is temporarily unavailable." },

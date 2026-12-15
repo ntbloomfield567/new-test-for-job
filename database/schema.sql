@@ -8,6 +8,13 @@ CREATE TABLE IF NOT EXISTS admins (
   created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );
 
+CREATE TABLE IF NOT EXISTS public.admin_audit_log (
+  id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+  admin_id UUID NOT NULL REFERENCES public.admins(id) ON DELETE RESTRICT,
+  deleted_candidate_id UUID NOT NULL,
+  deleted_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
 CREATE TABLE IF NOT EXISTS admin_sessions (
   id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
   admin_id UUID NOT NULL REFERENCES admins(id) ON DELETE CASCADE,
@@ -16,13 +23,14 @@ CREATE TABLE IF NOT EXISTS admin_sessions (
 );
 CREATE INDEX IF NOT EXISTS idx_admin_sessions_admin ON admin_sessions(admin_id);
 
-CREATE TABLE IF NOT EXISTS api_rate_limits (
+CREATE TABLE IF NOT EXISTS public.api_rate_limits (
   key_hash CHAR(64) PRIMARY KEY,
   window_started_at TIMESTAMPTZ NOT NULL,
   request_count INTEGER NOT NULL CHECK (request_count > 0),
   expires_at TIMESTAMPTZ NOT NULL
 );
-CREATE INDEX IF NOT EXISTS idx_api_rate_limits_expires ON api_rate_limits(expires_at);
+CREATE INDEX IF NOT EXISTS idx_api_rate_limits_expires
+  ON public.api_rate_limits(expires_at);
 
 CREATE TABLE IF NOT EXISTS candidates (
   id UUID PRIMARY KEY DEFAULT gen_random_uuid(),

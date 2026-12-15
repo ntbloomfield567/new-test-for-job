@@ -10,9 +10,10 @@ export async function GET(request: NextRequest) {
   const finalized = await finalizeExpiredExams();
   await pool.query(
     `WITH expired AS (
-       SELECT key_hash FROM api_rate_limits WHERE expires_at <= clock_timestamp() LIMIT 1000
+       SELECT key_hash FROM public.api_rate_limits
+       WHERE expires_at <= clock_timestamp() LIMIT 1000
      )
-     DELETE FROM api_rate_limits
+     DELETE FROM public.api_rate_limits
      WHERE key_hash IN (SELECT key_hash FROM expired)`,
   );
   return NextResponse.json({ finalized });

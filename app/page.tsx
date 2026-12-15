@@ -1,11 +1,12 @@
 import Link from "next/link";
+import Image from "next/image";
 
 export default function Home() {
   return (
     <main className="min-h-screen bg-[#F3F6FC] text-[#374151]">
       <header className="border-b border-slate-200 bg-white">
         <div className="mx-auto flex max-w-6xl items-center justify-between px-6 py-4">
-          <div className="flex items-center gap-3"><div className="grid h-10 w-10 place-items-center rounded-lg bg-blue-900 text-sm font-bold text-white">ETA</div><span className="font-semibold text-[#111827]">Electrical Technical Assessment</span></div>
+          <div className="flex items-center gap-3"><Image src="/logo.webp" alt="Company Logo" width={56} height={56} priority className="h-10 w-10 shrink-0 object-contain sm:h-14 sm:w-14" /><span className="font-semibold text-[#111827]">Electrical Technical Assessment</span></div>
           <Link href="/admin/login" className="text-sm font-semibold text-blue-900">Admin Login</Link>
         </div>
       </header>

@@ -11,6 +11,7 @@
     "db:init": "tsx scripts/init-db.ts",
     "db:seed": "tsx scripts/seed-questions.ts",
     "db:migrate-rate-limits": "tsx scripts/migrate-rate-limits.ts",
+    "db:migrate-admin-audit": "tsx scripts/migrate-admin-audit.ts",
     "db:create-admin": "tsx scripts/create-admin.ts",
     "db:reset-admin": "tsx scripts/reset-admin-password.ts",
     "db:reset-admin-password": "tsx scripts/reset-admin-password.ts"

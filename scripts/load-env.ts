@@ -23,7 +23,7 @@ export function loadStandaloneEnv(
   });
 
   if (result.error) {
-    throw new Error("Unable to load .env.local.");
+    throw new Error("Unable to load the configured environment file.");
   }
 
   const missing = requiredVariables.filter((name) => !process.env[name]?.trim());

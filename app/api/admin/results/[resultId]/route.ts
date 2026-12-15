@@ -8,7 +8,8 @@ export async function GET(_request: NextRequest, context: { params: Promise<{ re
   const { resultId } = await context.params;
   const pool = getPool();
   const candidate = await pool.query(
-    `SELECT r.*,c.full_name,c.job_role,c.job_experience,es.started_at,es.submitted_at
+    `SELECT r.*,es.candidate_id,c.full_name,c.job_role,c.job_experience,
+            es.started_at,es.submitted_at
      FROM results r
      JOIN exam_sessions es ON es.id=r.exam_session_id
      JOIN candidates c ON c.id=es.candidate_id

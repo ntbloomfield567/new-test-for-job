@@ -15,6 +15,11 @@ A full-stack Next.js application for secure electrical technician assessments us
    npm run db:init
    npm run db:seed
    ```
+   Before deploying candidate deletion to an existing database, apply the additive
+   audit-table migration to the intended database:
+   ```powershell
+   npm run db:migrate-admin-audit
+   ```
 5. Create the first administrator:
    ```powershell
    npm run db:create-admin
@@ -54,11 +59,14 @@ Configure these server-side environment variables in Vercel:
 
 Generate unique production secrets; do not copy values from `.env.local`. Never add a `NEXT_PUBLIC_` prefix to server secrets. `.env.example` contains placeholders only.
 
-Before deploying code that uses shared rate limits, apply the additive rate-limit migration to the target database after explicit approval:
+Before deploying code that uses shared rate limits, verify the production target with a local, ignored environment file containing the production variables. Confirm the database name and Neon endpoint match the Vercel Production `DATABASE_URL`; the SQL Editor may be showing a different database on the same Neon endpoint. After confirming the target, apply the additive migration:
 
 ```powershell
-npm run db:migrate-rate-limits
+npm run db:check -- --env-file=.env.vercel-production.local
+npm run db:migrate-rate-limits -- --env-file=.env.vercel-production.local
 ```
+
+The migration command reports only the target host and database name, then verifies `public.api_rate_limits` on the same connection. The rate limiter and cleanup job schema-qualify this table as `public.api_rate_limits`. On a rate-limit database error, the server logs sanitized connection/schema diagnostics; never add connection strings, secret values, or request data to logs. If the confirmed target database is missing the broader application schema, `npm run db:init -- --env-file=.env.vercel-production.local` safely creates missing tables and default settings without dropping tables, truncating data, overwriting existing settings, seeding questions, or creating administrators. Do not run `db:seed` as part of schema initialization.
 
 The shared limiter uses Vercel's `x-forwarded-for` address, stores only an HMAC of the client identifier, and allows up to 10 admin sign-in requests or 20 candidate registrations per IP per 15 minutes. Vercel Firewall rate limits are also recommended as an edge-level defense.
 

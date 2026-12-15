@@ -3,7 +3,14 @@ import path from "node:path";
 import { loadStandaloneEnv, safeErrorMessage } from "./load-env";
 
 async function main() {
-  loadStandaloneEnv();
+  const envFileArgument = process.argv.find((argument) =>
+    argument.startsWith("--env-file="),
+  );
+  const envFilePath = envFileArgument?.slice("--env-file=".length);
+  if (envFileArgument && !envFilePath) {
+    throw new Error("Provide a path with --env-file=.");
+  }
+  loadStandaloneEnv(["DATABASE_URL"], envFilePath || ".env.local", Boolean(envFilePath));
   const { getPool } = await import("../lib/db");
   const pool = getPool();
   try {
